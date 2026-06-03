@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日DDL计划管理</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600;700;900&display=swap');
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Noto Sans SC', -apple-system, sans-serif;
+  color: #f0d9e0;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fff0f3 0%, #ffe0e8 25%, #ffd0dc 50%, #ffc2d0 75%, #ffb8c8 100%);
+  background-attachment: fixed;
+}
+body::before {
+  content: '';
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(255,105,180,0.25) 0%, transparent 45%),
+    radial-gradient(ellipse at 80% 50%, rgba(200,50,100,0.2) 0%, transparent 40%),
+    radial-gradient(ellipse at 50% 100%, rgba(255,80,130,0.3) 0%, transparent 35%);
+  pointer-events: none; z-index: 0;
+}
+body > * { position: relative; z-index: 1; }
+
+/* ── 新粗野主义 header ── */
+.header {
+  background: rgba(255,255,255,0.7);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 4px solid #ff7b9c;
+  color: #c04060; padding: 26px 16px; text-align: center;
+  box-shadow: 0 6px 0 #ffb8c8;
+}
+.header h1 { font-size: 28px; font-weight: 900; letter-spacing: 3px; margin-bottom: 4px; text-transform: uppercase; }
+.header p { opacity: 0.7; font-size: 12px; letter-spacing: 6px; font-weight: 600; }
+
+/* ── 统计卡片 ── */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 20px 16px; max-width: 800px; margin: 0 auto; }
+.stat-card {
+  background: rgba(255,255,255,0.65);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 3px solid #ff7b9c;
+  border-radius: 0;
+  padding: 14px 8px; text-align: center;
+  box-shadow: 5px 5px 0 #ffb8c8;
+  transition: .2s;
+}
+.stat-card { cursor: pointer; }
+.stat-card:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #ff90a8; }
+.stat-card.active { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #ff6080; border-color: #ff6080; background: rgba(255,220,230,0.9); }
+.stat-card .num { font-size: 32px; font-weight: 900; }
+.stat-card .label { font-size: 10px; color: #c06080; margin-top: 4px; letter-spacing: 2px; font-weight: 600; }
+.stat-card.total .num { color: #e04070; }
+.stat-card.done .num { color: #4caf50; }
+.stat-card.pending .num { color: #f5a000; }
+.stat-card.overdue .num { color: #e53935; }
+
+/* ── 标签切换 ── */
+.tabs { display: flex; max-width: 800px; margin: 0 auto; padding: 0 16px; gap: 0; }
+.tab {
+  flex: 1; text-align: center; padding: 14px 10px;
+  background: rgba(255,255,255,0.55);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 3px solid #ffb8c8;
+  border-bottom: none;
+  cursor: pointer; font-size: 13px; color: #c06080;
+  letter-spacing: 2px; font-weight: 700;
+  transition: .2s;
+}
+.tab:first-child { border-right: none; }
+.tab:last-child { border-left: none; }
+.tab.active { color: #fff; background: #ff7b9c; border-color: #ff7b9c; box-shadow: 0 -4px 0 #e05070; }
+.tab:hover { background: rgba(255,123,156,0.2); color: #d04060; }
+
+/* ── 任务列表 ── */
+.container { max-width: 800px; margin: 0 auto; padding: 16px; }
+.task-list { display: flex; flex-direction: column; gap: 16px; }
+
+/* ── 新粗野主义任务卡片 ── */
+.task-card {
+  position: relative;
+  background: rgba(255,255,255,0.7);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 3px solid #ffb8c8;
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: 6px 6px 0 #ffd0dc;
+  transition: transform .2s cubic-bezier(.4,0,.2,1), box-shadow .2s;
+}
+.task-card:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 10px 10px 0 #ff2060;
+  z-index: 2;
+}
+.task-card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #701030;
+  transition: transform .06s;
+}
+/* 顶部撞色条 */
+.task-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 6px;
+  z-index: 1;
+  transition: background .3s, box-shadow .3s;
+}
+
+/* ── 每张卡片不同颜色：HSL 色相轮转 ── */
+/* Card 1: 热粉 #ff4088 */
+.task-card:nth-child(8n+1) { border-color: #ff7b9c; }
+.task-card:nth-child(8n+1)::before { background: #ff7b9c; box-shadow: 0 0 18px rgba(255,123,156,0.5); }
+.task-card:nth-child(8n+1):hover { box-shadow: 10px 10px 0 #ffb8c8; }
+
+/* Card 2: 珊瑚橙 #ff8a65 */
+.task-card:nth-child(8n+2) { border-color: #ff8a65; }
+.task-card:nth-child(8n+2)::before { background: #ff8a65; box-shadow: 0 0 18px rgba(255,138,101,0.5); }
+.task-card:nth-child(8n+2):hover { box-shadow: 10px 10px 0 #ffccbc; }
+
+/* Card 3: 琥珀金 #ffb74d */
+.task-card:nth-child(8n+3) { border-color: #ffb74d; }
+.task-card:nth-child(8n+3)::before { background: #ffb74d; box-shadow: 0 0 18px rgba(255,183,77,0.5); }
+.task-card:nth-child(8n+3):hover { box-shadow: 10px 10px 0 #ffe0b2; }
+
+/* Card 4: 黄绿 #aed581 */
+.task-card:nth-child(8n+4) { border-color: #aed581; }
+.task-card:nth-child(8n+4)::before { background: #aed581; box-shadow: 0 0 18px rgba(174,213,129,0.5); }
+.task-card:nth-child(8n+4):hover { box-shadow: 10px 10px 0 #dcedc8; }
+
+/* Card 5: 青绿 #4db6ac */
+.task-card:nth-child(8n+5) { border-color: #4db6ac; }
+.task-card:nth-child(8n+5)::before { background: #4db6ac; box-shadow: 0 0 18px rgba(77,182,172,0.5); }
+.task-card:nth-child(8n+5):hover { box-shadow: 10px 10px 0 #b2dfdb; }
+
+/* Card 6: 天蓝 #64b5f6 */
+.task-card:nth-child(8n+6) { border-color: #64b5f6; }
+.task-card:nth-child(8n+6)::before { background: #64b5f6; box-shadow: 0 0 18px rgba(100,181,246,0.5); }
+.task-card:nth-child(8n+6):hover { box-shadow: 10px 10px 0 #bbdefb; }
+
+/* Card 7: 紫罗兰 #b39ddb */
+.task-card:nth-child(8n+7) { border-color: #b39ddb; }
+.task-card:nth-child(8n+7)::before { background: #b39ddb; box-shadow: 0 0 18px rgba(179,157,219,0.5); }
+.task-card:nth-child(8n+7):hover { box-shadow: 10px 10px 0 #d1c4e9; }
+
+/* Card 8: 品红 #f48fb1 */
+.task-card:nth-child(8n+0) { border-color: #f48fb1; }
+.task-card:nth-child(8n+0)::before { background: #f48fb1; box-shadow: 0 0 18px rgba(244,143,177,0.5); }
+.task-card:nth-child(8n+0):hover { box-shadow: 10px 10px 0 #f8bbd0; }
+
+.task-card.completed { opacity: 0.4; }
+.task-card.completed::before { background: #555 !important; box-shadow: none !important; }
+.task-card.completed .task-title { text-decoration: line-through; }
+
+/* 点击波纹 */
+.ripple {
+  position: absolute; border-radius: 50%;
+  background: rgba(255,100,150,0.4);
+  transform: scale(0);
+  animation: rippleAnim .5s ease-out;
+  pointer-events: none; z-index: 0;
+}
+@keyframes rippleAnim { to { transform: scale(5); opacity: 0; } }
+
+.task-inner {
+  position: relative; z-index: 1;
+  padding: 18px 18px 14px;
+  display: flex; align-items: flex-start; gap: 14px;
+  border-color: inherit;
+}
+.task-info { flex: 1; min-width: 0; border-color: inherit; }
+.sub-list { border-color: inherit; }
+.task-title { font-size: 15px; font-weight: 800; color: #4a2030; margin-bottom: 6px; word-break: break-all; letter-spacing: 0.5px; }
+.task-desc { font-size: 12px; color: #886070; margin-bottom: 10px; line-height: 1.4; }
+.task-meta { font-size: 11px; color: #a07080; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ── 子任务 ── */
+.sub-toggle {
+  cursor: pointer; font-size: 11px; font-weight: 800;
+  color: #c06080; margin-top: 8px; display: inline-flex; align-items: center; gap: 4px;
+  transition: .2s; letter-spacing: 1px;
+}
+.sub-toggle:hover { color: #e04060; }
+.sub-toggle .arrow { display: inline-block; transition: .25s; font-size: 10px; }
+.sub-toggle.open .arrow { transform: rotate(90deg); }
+.sub-list {
+  margin-top: 8px; display: none;
+  width: fit-content; max-width: 100%;
+  border: 3px solid;
+  border-radius: 0;
+  padding: 8px 12px;
+  transition: transform .25s cubic-bezier(.4,0,.2,1), box-shadow .25s;
+  cursor: default;
+}
+.sub-list.show { display: block; }
+.sub-list:hover {
+  transform: translate(-3px, -3px) scale(1.04);
+  z-index: 2;
+}
+.sub-list:active { transform: translate(2px, 2px) scale(0.98); transition: transform .06s; }
+.sub-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0; font-size: 12px; color: #5a3040;
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+}
+.sub-item:last-child { border-bottom: none; }
+.sub-item.done { opacity: 0.45; }
+.sub-item .sub-title { flex: 1; font-weight: 500; color: #5a3040; }
+.sub-item.done .sub-title { text-decoration: line-through; color: #a09098; }
+.sub-item input[type=checkbox] { accent-color: #ff80b0; cursor: pointer; width: 15px; height: 15px; flex-shrink: 0; }
+.sub-del { background: none; border: none; color: #888; cursor: pointer; font-size: 15px; padding: 0 4px; transition: .15s; line-height: 1; }
+.sub-del:hover { color: #ff5252; }
+
+/* 弹窗内子任务 */
+.sub-input-row { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.sub-input-row input {
+  flex: 1; padding: 8px 10px;
+  background: #fafafa; border: 2px solid var(--accent, #ffb8d0); border-radius: 8px;
+  font-size: 13px; font-family: inherit; color: #333;
+}
+.sub-input-row button {
+  padding: 6px 12px; border: 2px solid #000; border-radius: 6px;
+  font-size: 11px; font-weight: 800; cursor: pointer; background: #333; color: #fff;
+  transition: .15s;
+}
+.sub-input-row button:hover { background: #555; }
+.badge {
+  display: inline-block; padding: 3px 10px;
+  font-size: 10px; font-weight: 800; letter-spacing: 1px;
+  border-radius: 0;
+}
+.badge-high { background: #ff1744; color: #fff; border: 2px solid #ff8a80; }
+.badge-mid { background: #ffab00; color: #1a1a1a; border: 2px solid #ffe57f; }
+.badge-low { background: #00e676; color: #1a1a1a; border: 2px solid #b9f6ca; }
+.badge-recur { background: #d500f9; color: #fff; border: 2px solid #ea80fc; }
+.badge-overdue { background: #ff1744; color: #fff; animation: blink 0.8s infinite; border: 2px solid #ff8a80; }
+@keyframes blink { 50% { opacity: 0.4; } }
+
+.task-actions { position: absolute; bottom: 10px; right: 12px; z-index: 5; display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+.task-inner { padding-right: 100px; }
+
+/* 新粗野主义按钮 */
+.btn {
+  padding: 8px 16px;
+  cursor: pointer; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+  transition: .15s cubic-bezier(.4,0,.2,1);
+  position: relative;
+  border-radius: 10px;
+  border: 3px solid #000;
+  color: #fff;
+}
+.btn:active { transform: translate(2px, 2px); box-shadow: none !important; }
+.btn-done { background: #00c853; box-shadow: 3px 3px 0 #1b5e20; }
+.btn-done:hover { background: #00e676; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #1b5e20; }
+.btn-edit { background: #d500f9; box-shadow: 3px 3px 0 #4a148c; }
+.btn-edit:hover { background: #e040fb; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #4a148c; }
+.btn-del { background: #ff1744; box-shadow: 3px 3px 0 #b71c1c; }
+.btn-del:hover { background: #ff5252; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #b71c1c; }
+
+.empty { text-align: center; padding: 80px 20px; color: rgba(255,180,200,0.25); }
+.empty .icon { font-size: 64px; margin-bottom: 16px; }
+
+/* FAB */
+.fab {
+  position: fixed; bottom: 28px; right: 28px;
+  width: 60px; height: 60px;
+  background: #ff4088;
+  border: 4px solid #000;
+  color: #fff; font-size: 30px; cursor: pointer;
+  box-shadow: 6px 6px 0 #801040;
+  transition: .2s;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+  border-radius: 0;
+}
+.fab:hover { transform: translate(-3px, -3px); box-shadow: 10px 10px 0 #ff2060; }
+.fab:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #801040; }
+
+/* Modal */
+.modal {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(20,4,12,0.8); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  z-index: 1000; justify-content: center; align-items: center;
+}
+.modal.show { display: flex; }
+.modal-content {
+  background: #fff;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border: 4px solid var(--accent, #ff4088);
+  box-shadow: 10px 10px 0 var(--shadow, #ffb8d0);
+  padding: 28px; width: 90%; max-width: 440px; max-height: 90vh; overflow-y: auto;
+  border-radius: 18px;
+  transition: border-color .3s, box-shadow .3s;
+}
+.modal-content h2 { margin-bottom: 20px; font-size: 20px; font-weight: 900; color: var(--accent, #c03060); letter-spacing: 2px; text-transform: uppercase; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 11px; font-weight: 800; margin-bottom: 5px; color: #888; letter-spacing: 2px; text-transform: uppercase; }
+.form-group input, .form-group select, .form-group textarea {
+  width: 100%; padding: 12px 14px;
+  background: #fafafa;
+  border: 3px solid var(--accent, #ffb8d0);
+  border-radius: 10px;
+  color: #333;
+  font-size: 14px; font-family: inherit;
+  transition: .15s;
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+  outline: none; border-color: var(--glow, #ff80b0);
+  box-shadow: 4px 4px 0 var(--shadow, #ffd0e0);
+  background: #fff;
+}
+.form-group textarea { resize: vertical; min-height: 60px; }
+.form-group select { color: #333; }
+.form-group select option { background: #fff; color: #333; }
+.form-row { display: flex; gap: 10px; }
+.form-row .form-group { flex: 1; }
+.form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
+.btn-primary {
+  background: var(--accent, #ff4088); color: #fff;
+  border: 3px solid #000;
+  padding: 12px 28px; font-size: 13px; font-weight: 800; cursor: pointer;
+  letter-spacing: 2px; text-transform: uppercase;
+  box-shadow: 4px 4px 0 var(--shadow, #c03060);
+  transition: .15s;
+  border-radius: 10px;
+}
+.btn-primary:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--glow, #ff80b0); }
+.btn-primary:active { transform: translate(2px, 2px); box-shadow: none; }
+.btn-cancel {
+  background: #f5f5f5; color: #999;
+  border: 3px solid #ddd;
+  padding: 12px 28px; font-size: 13px; font-weight: 800; cursor: pointer;
+  letter-spacing: 2px; text-transform: uppercase;
+  transition: .15s;
+  border-radius: 10px;
+}
+.btn-cancel:hover { background: #eee; color: #666; transform: translate(-2px, -2px); }
+
+@media (max-width: 768px) {
+  .pixel-deco { display: none; }
+}
+@media (max-width: 500px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .task-actions { flex-direction: row; }
+}
+
+/* ── Switch 像素风格装饰 ── */
+.pixel-deco { position: fixed; top:0;left:0;width:100%;height:100%; pointer-events: none; z-index: 0; }
+.pixel-deco > * { position: absolute; opacity: 0.5; }
+.img-deco { opacity: 1; image-rendering: auto; }
+.img-deco.s1, .img-deco.s2, .img-deco.s3, .img-deco.s4,
+.img-deco.s5, .img-deco.s6, .img-deco.s7, .img-deco.s8,
+.img-deco.s9, .img-deco.s10 { animation: imgFloat 4s ease-in-out infinite; }
+@keyframes imgFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+
+/* === 像素角色：box-shadow 绘制 === */
+/* Mario ~13x15 @4px pixel */
+.mario {
+  width: 4px; height: 4px; background: #e52521;
+  box-shadow:
+    8px 0 #e52521, 16px 0 #e52521, 24px 0 #e52521, 32px 0 #e52521, 40px 0 #e52521,
+    4px 4px #e52521, 8px 4px #e52521, 12px 4px #e52521, 16px 4px #e52521, 20px 4px #e52521, 24px 4px #e52521, 28px 4px #e52521, 32px 4px #e52521, 36px 4px #e52521, 40px 4px #e52521, 44px 4px #e52521,
+    0 8px #6b3a23, 4px 8px #6b3a23, 8px 8px #6b3a23, 12px 8px #ffcd94, 16px 8px #ffcd94, 20px 8px #ffcd94, 24px 8px #ffcd94, 28px 8px #ffcd94, 32px 8px #ffcd94, 36px 8px #fff, 40px 8px #000, 44px 8px #000,
+    0 12px #6b3a23, 4px 12px #6b3a23, 8px 12px #6b3a23, 12px 12px #ffcd94, 16px 12px #ffcd94, 20px 12px #ffcd94, 24px 12px #ffcd94, 28px 12px #ffcd94, 32px 12px #ffcd94, 36px 12px #fff, 40px 12px #000,
+    0 16px #6b3a23, 4px 16px #6b3a23, 8px 16px #6b3a23, 12px 16px #6b3a23, 16px 16px #6b3a23, 20px 16px #6b3a23, 24px 16px #6b3a23, 28px 16px #6b3a23, 32px 16px #6b3a23,
+    0 20px #e52521, 4px 20px #e52521, 8px 20px #e52521, 12px 20px #6b3a23, 16px 20px #ffcd94, 20px 20px #6b3a23, 24px 20px #e52521, 28px 20px #e52521, 32px 20px #e52521, 36px 20px #e52521, 40px 20px #e52521,
+    0 24px #e52521, 4px 24px #e52521, 8px 24px #e52521, 12px 24px #e52521, 16px 24px #e52521, 20px 24px #e52521, 24px 24px #e52521, 28px 24px #e52521, 32px 24px #e52521, 36px 24px #e52521, 40px 24px #e52521,
+    0 28px #2c5aa0, 4px 28px #2c5aa0, 8px 28px #2c5aa0, 12px 28px #2c5aa0, 16px 28px #2c5aa0, 20px 28px #2c5aa0, 24px 28px #2c5aa0, 28px 28px #2c5aa0,
+    8px 32px #2c5aa0, 12px 32px #2c5aa0, 16px 32px #2c5aa0, 20px 32px #2c5aa0, 24px 32px #2c5aa0, 28px 32px #2c5aa0,
+    4px 36px #6b3a23, 8px 36px #6b3a23, 12px 36px #6b3a23, 16px 36px #6b3a23, 20px 36px #6b3a23,
+    0 40px #6b3a23, 4px 40px #6b3a23, 8px 40px #6b3a23, 12px 40px #6b3a23;
+}
+/* Mario 镜像 */
+.mario-flip { transform: scaleX(-1); }
+
+/* Kirby ~10x10 @4px */
+.kirby {
+  width: 4px; height: 4px; background: #ff8cbf;
+  box-shadow:
+    8px 0 #ff8cbf, 12px 0 #ff8cbf, 16px 0 #ff8cbf, 20px 0 #ff8cbf,
+    4px 4px #ff8cbf, 8px 4px #ff8cbf, 12px 4px #e06090, 16px 4px #e06090, 20px 4px #e06090, 24px 4px #ff8cbf, 28px 4px #ff8cbf,
+    0 8px #ff8cbf, 4px 8px #ff8cbf, 8px 8px #fff, 12px 8px #1828c0, 16px 8px #fff, 20px 8px #ff8cbf, 24px 8px #ff8cbf, 28px 8px #ff8cbf, 32px 8px #ff8cbf,
+    0 12px #ff8cbf, 4px 12px #ff8cbf, 8px 12px #e06090, 12px 12px #ff8cbf, 16px 12px #e06090, 20px 12px #ff8cbf, 24px 12px #ff8cbf, 28px 12px #ff8cbf, 32px 12px #ff8cbf,
+    4px 16px #ff8cbf, 8px 16px #ff8cbf, 12px 16px #ff8cbf, 16px 16px #ff8cbf, 20px 16px #ff8cbf, 24px 16px #ff8cbf, 28px 16px #ff8cbf,
+    8px 20px #e52521, 12px 20px #e52521, 16px 20px #e52521, 20px 20px #e52521,
+    4px 24px #e52521, 8px 24px #e52521, 12px 24px #e52521, 16px 24px #e52521, 20px 24px #e52521, 24px 24px #e52521;
+}
+
+/* 蘑菇 ~11x11 @4px */
+.mushroom {
+  width: 4px; height: 4px; background: #e52521;
+  box-shadow:
+    12px 0 #e52521, 16px 0 #e52521, 20px 0 #e52521, 24px 0 #e52521,
+    4px 4px #e52521, 8px 4px #e52521, 12px 4px #e52521, 16px 4px #fff, 20px 4px #fff, 24px 4px #e52521, 28px 4px #e52521, 32px 4px #e52521,
+    0 8px #e52521, 4px 8px #e52521, 8px 8px #fff, 12px 8px #fff, 16px 8px #e52521, 20px 8px #e52521, 24px 8px #fff, 28px 8px #fff, 32px 8px #e52521, 36px 8px #e52521,
+    0 12px #fdd8a0, 4px 12px #fdd8a0, 8px 12px #fdd8a0, 12px 12px #fdd8a0, 16px 12px #fdd8a0, 20px 12px #fdd8a0, 24px 12px #fdd8a0, 28px 12px #fdd8a0, 32px 12px #fdd8a0, 36px 12px #fdd8a0,
+    0 16px #fdd8a0, 4px 16px #fdd8a0, 8px 16px #fdd8a0, 12px 16px #fdd8a0, 16px 16px #fdd8a0, 20px 16px #fdd8a0, 24px 16px #fdd8a0, 28px 16px #fdd8a0, 32px 16px #fdd8a0, 36px 16px #fdd8a0,
+    4px 20px #fdd8a0, 8px 20px #fdd8a0, 12px 20px #fdd8a0, 16px 20px #fdd8a0, 20px 20px #fdd8a0, 24px 20px #fdd8a0, 28px 20px #fdd8a0, 32px 20px #fdd8a0,
+    8px 24px #fdd8a0, 12px 24px #fdd8a0, 16px 24px #fdd8a0, 20px 24px #fdd8a0, 24px 24px #fdd8a0, 28px 24px #fdd8a0,
+    12px 28px #fdd8a0, 16px 28px #fdd8a0, 20px 28px #fdd8a0, 24px 28px #fdd8a0;
+}
+
+/* 像素星星 @4px */
+.pixel-star {
+  width: 4px; height: 4px; background: #ffd740;
+  box-shadow:
+    16px 0 #ffd740,
+    12px 4px #ffd740, 16px 4px #ffd740, 20px 4px #ffd740,
+    4px 8px #ffd740, 8px 8px #ffd740, 12px 8px #ffd740, 16px 8px #ffd740, 20px 8px #ffd740, 24px 8px #ffd740, 28px 8px #ffd740,
+    0 12px #ffd740, 4px 12px #ffd740, 12px 12px #ffd740, 16px 12px #ffd740, 20px 12px #ffd740, 28px 12px #ffd740, 32px 12px #ffd740,
+    4px 16px #ffd740, 8px 16px #ffd740, 24px 16px #ffd740, 28px 16px #ffd740,
+    12px 20px #ffd740, 16px 20px #ffd740, 20px 20px #ffd740,
+    8px 24px #ffd740, 24px 24px #ffd740,
+    4px 28px #ffd740, 28px 28px #ffd740;
+}
+
+/* 硬币 @4px */
+.pixel-coin {
+  width: 4px; height: 4px; background: #ffd740;
+  box-shadow:
+    8px 0 #ffd740, 12px 0 #ffd740, 16px 0 #ffd740,
+    4px 4px #ffb300, 8px 4px #ffd740, 12px 4px #ffd740, 16px 4px #ffe082, 20px 4px #ffb300,
+    0 8px #ffb300, 4px 8px #ffe082, 8px 8px #ffd740, 12px 8px #ffd740, 16px 8px #ffe082, 20px 8px #ffb300, 24px 8px #ffb300,
+    4px 12px #ffb300, 8px 12px #ffe082, 12px 12px #ffb300, 16px 12px #ffb300, 20px 12px #ffb300,
+    8px 16px #ffb300, 12px 16px #ffb300, 16px 16px #ffb300;
+}
+
+/* Joy-Con */
+.pixel-joycon {
+  width: 4px; height: 4px; background: #00c3e3;
+  box-shadow:
+    4px 0 #00c3e3, 8px 0 #00c3e3, 12px 0 #00c3e3,
+    0 4px #00c3e3, 4px 4px #00c3e3, 8px 4px #000, 12px 4px #000, 16px 4px #00c3e3,
+    0 8px #00c3e3, 4px 8px #00c3e3, 8px 8px #000, 12px 8px #000, 16px 8px #00c3e3,
+    0 12px #00c3e3, 4px 12px #00c3e3, 8px 12px #00c3e3, 12px 12px #00c3e3, 16px 12px #00c3e3,
+    4px 16px #00c3e3, 8px 16px #00c3e3, 12px 16px #00c3e3;
+}
+.pixel-joycon-r {
+  width: 4px; height: 4px; background: #ff4554;
+  box-shadow:
+    4px 0 #ff4554, 8px 0 #ff4554, 12px 0 #ff4554,
+    0 4px #ff4554, 4px 4px #000, 8px 4px #000, 12px 4px #ff4554, 16px 4px #ff4554,
+    0 8px #ff4554, 4px 8px #000, 8px 8px #000, 12px 8px #ff4554, 16px 8px #ff4554,
+    0 12px #ff4554, 4px 12px #ff4554, 8px 12px #ff4554, 12px 12px #ff4554, 16px 12px #ff4554,
+    4px 16px #ff4554, 8px 16px #ff4554, 12px 16px #ff4554;
+}
+
+/* 砖块 */
+.pixel-block {
+  width: 4px; height: 4px; background: #c84c09;
+  box-shadow:
+    4px 0 #c84c09, 8px 0 #c84c09, 12px 0 #c84c09, 16px 0 #c84c09, 20px 0 #c84c09, 24px 0 #c84c09,
+    0 4px #c84c09, 4px 4px #f0b040, 8px 4px #f0b040, 12px 4px #f0b040, 16px 4px #f0b040, 20px 4px #f0b040, 24px 4px #f0b040, 28px 4px #c84c09,
+    0 8px #c84c09, 4px 8px #f0b040, 8px 8px #c84c09, 12px 8px #f0b040, 16px 8px #c84c09, 20px 8px #f0b040, 24px 8px #f0b040, 28px 8px #c84c09,
+    0 12px #000, 4px 12px #e08830, 8px 12px #e08830, 12px 12px #e08830, 16px 12px #e08830, 20px 12px #e08830, 24px 12px #e08830, 28px 12px #000;
+}
+
+/* 爱心 */
+.pixel-heart {
+  width: 4px; height: 4px; background: #ff5252;
+  box-shadow:
+    4px 0 #ff5252, 20px 0 #ff5252,
+    0 4px #ff5252, 4px 4px #ff5252, 8px 4px #ff5252, 12px 4px #ff5252, 16px 4px #ff5252, 20px 4px #ff5252, 24px 4px #ff5252,
+    0 8px #ff5252, 4px 8px #ff5252, 8px 8px #ff5252, 12px 8px #ff5252, 16px 8px #ff5252, 20px 8px #ff5252, 24px 8px #ff5252,
+    4px 12px #ff5252, 8px 12px #ff5252, 12px 12px #ff5252, 16px 12px #ff5252, 20px 12px #ff5252,
+    8px 16px #ff5252, 12px 16px #ff5252, 16px 16px #ff5252,
+    12px 20px #ff5252;
+}
+
+/* === 浮动动画 === */
+@keyframes floatA { 0%,100% { transform: translateY(0) rotate(0deg) scale(2); } 50% { transform: translateY(-15px) rotate(3deg) scale(2); } }
+@keyframes floatB { 0%,100% { transform: translateY(0) rotate(0deg) scale(2); } 50% { transform: translateY(12px) rotate(-4deg) scale(2); } }
+@keyframes floatC { 0%,100% { transform: translateY(0) scale(2); } 50% { transform: translateY(-20px) scale(2); } }
+@keyframes floatD { 0%,100% { transform: translateY(0) rotate(0deg) scale(2); } 40% { transform: translateY(-8px) rotate(-6deg) scale(2); } 80% { transform: translateY(6px) rotate(4deg) scale(2); } }
+@keyframes floatE { 0%,100% { transform: translateY(0) scale(2); } 50% { transform: translateY(18px) scale(2); } }
+
+.s1 { animation: floatA 4.5s ease-in-out infinite; }
+.s2 { animation: floatB 3.8s ease-in-out infinite; }
+.s3 { animation: floatC 5.2s ease-in-out infinite; }
+.s4 { animation: floatD 4.0s ease-in-out infinite; }
+.s5 { animation: floatE 3.5s ease-in-out infinite; }
+.s6 { animation: floatA 5.0s ease-in-out infinite 1.5s; }
+.s7 { animation: floatB 4.2s ease-in-out infinite 0.8s; }
+.s8 { animation: floatC 3.6s ease-in-out infinite 2.0s; }
+.s9 { animation: floatD 4.8s ease-in-out infinite 1.2s; }
+.s10 { animation: floatE 4.4s ease-in-out infinite 0.5s; }
+</style>
+</head>
+<body>
+
+<div class="pixel-deco">
+  <!-- 左上区域 -->
+  <div class="s1" style="top:8%;left:4%;"><div class="mario"></div></div>
+  <div class="s3" style="top:22%;left:2%;"><div class="pixel-star"></div></div>
+  <div class="s5" style="top:38%;left:5%;"><div class="pixel-heart"></div></div>
+  <div class="s2" style="top:55%;left:3%;"><div class="pixel-block"></div></div>
+  <div class="s7" style="top:70%;left:6%;"><div class="pixel-coin"></div></div>
+  <div class="s4" style="top:82%;left:2%;"><div class="pixel-joycon" style="opacity:0.7"></div></div>
+
+  <!-- 右上区域 -->
+  <div class="s4" style="top:5%;right:5%;"><div class="kirby"></div></div>
+  <div class="s6" style="top:20%;right:3%;"><div class="pixel-star"></div></div>
+  <div class="s2" style="top:36%;right:6%;"><div class="mushroom"></div></div>
+  <div class="s8" style="top:52%;right:2%;"><div class="pixel-heart" style="opacity:0.6"></div></div>
+  <div class="s1" style="top:68%;right:5%;"><div class="pixel-block"></div></div>
+  <div class="s5" style="top:84%;right:3%;"><div class="mario mario-flip"></div></div>
+
+  <!-- 中下部点缀 -->
+  <div class="s9" style="top:58%;left:1%;"><div class="pixel-joycon-r" style="opacity:0.6"></div></div>
+  <div class="s10" style="top:45%;right:1%;"><div class="pixel-coin" style="opacity:0.7"></div></div>
+
+  <!-- 图片装饰 -->
+  <img class="s3 img-deco" src="deco1.png" style="top:10%;left:4%;width:120px;">
+  <img class="s5 img-deco" src="deco2.png" style="top:55%;right:5%;width:110px;">
+  <img class="s7 img-deco" src="deco3.png" style="top:72%;left:5%;width:105px;">
+  <img class="s2 img-deco" src="deco4.png" style="top:25%;right:4%;width:115px;">
+</div>
+
+<div class="header">
+  <h1>每日DDL计划管理</h1>
+  <p>掌控每一个截止日期</p>
+</div>
+
+<div class="stats" id="stats"></div>
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('all')">全部</button>
+  <button class="tab" onclick="switchTab('today')">今日</button>
+  <button class="tab" onclick="switchTab('overdue')">逾期</button>
+</div>
+<div class="container">
+  <div class="task-list" id="taskList"></div>
+</div>
+
+<button class="fab" onclick="openAddModal()" title="添加任务">+</button>
+
+<div class="modal" id="taskModal">
+  <div class="modal-content">
+    <h2 id="modalTitle">添加任务</h2>
+    <div class="form-group"><label>标题 *</label><input id="fTitle" placeholder="任务标题"></div>
+    <div class="form-group"><label>描述</label><textarea id="fDesc" placeholder="可选描述"></textarea></div>
+    <div class="form-group"><label>截止时间 *</label><input type="datetime-local" id="fDeadline"></div>
+    <div class="form-row">
+      <div class="form-group"><label>优先级</label><select id="fPriority"><option value="MEDIUM">中</option><option value="HIGH">高</option><option value="LOW">低</option></select></div>
+      <div class="form-group"><label>周期</label><select id="fRecurring"><option value="NONE">不重复</option><option value="DAILY">每日</option><option value="WEEKLY">每周</option><option value="MONTHLY">每月</option></select></div>
+    </div>
+    <div class="form-group"><label>分类</label><input id="fCategory" placeholder="默认"></div>
+    <div class="form-group" id="subSection"><label>详细分支计划 <button type="button" onclick="addSubRow()" style="font-size:11px;padding:2px 8px;cursor:pointer;background:#333;color:#fff;border:2px solid #000;border-radius:4px;">+</button></label><div id="subRows"></div></div>
+    <input type="hidden" id="fId">
+    <div class="form-actions">
+      <button class="btn-cancel" onclick="closeModal()">取消</button>
+      <button class="btn-primary" onclick="saveTask()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div class="modal" id="deleteModal">
+  <div class="modal-content" style="max-width:800px;text-align:center;">
+    <h2 id="deleteTitle">确认删除</h2>
+    <p style="color:#c07090;margin-bottom:20px;font-size:14px;" id="deleteMsg">确定要删除此任务吗？</p>
+    <div class="form-actions" style="justify-content:center;">
+      <button class="btn-cancel" onclick="closeDeleteModal()">取消</button>
+      <button class="btn-del" style="padding:10px 24px;font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;cursor:pointer;background:#ff1744;color:#fff;border:3px solid #000;box-shadow:4px 4px 0 #b71c1c;border-radius:0;transition:.15s;" onmouseover="this.style.transform='translate(-2px,-2px)';this.style.boxShadow='6px 6px 0 #b71c1c';" onmouseout="this.style.transform='';this.style.boxShadow='4px 4px 0 #b71c1c';" onclick="confirmDelete()">确认删除</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+const API = '/api';
+let currentFilter = 'all';
+let allTasks = [];
+
+function pad(n) { return n.toString().padStart(2,'0'); }
+
+async function fetchJSON(url, opts) {
+  const res = await fetch(url, opts);
+  return res.json();
+}
+
+async function loadData() {
+  const [tasks, stats] = await Promise.all([
+    fetchJSON(API+'/tasks'),
+    fetchJSON(API+'/stats')
+  ]);
+  allTasks = tasks.sort((a,b) => a.deadline.localeCompare(b.deadline));
+  renderStats(stats);
+  renderTasks();
+}
+
+function renderStats(s) {
+  var active = currentFilter;
+  document.getElementById('stats').innerHTML =
+    '<div class="stat-card total'+(active==='all'?' active':'')+'" onclick="setFilter(\'all\')"><div class="num">'+s.total+'</div><div class="label">总任务</div></div>'+
+    '<div class="stat-card done'+(active==='done'?' active':'')+'" onclick="setFilter(\'done\')"><div class="num">'+s.completed+'</div><div class="label">已完成</div></div>'+
+    '<div class="stat-card pending'+(active==='pending'?' active':'')+'" onclick="setFilter(\'pending\')"><div class="num">'+s.pending+'</div><div class="label">待完成</div></div>'+
+    '<div class="stat-card overdue'+(active==='overdue'?' active':'')+'" onclick="setFilter(\'overdue\')"><div class="num">'+s.overdue+'</div><div class="label">已逾期</div></div>';
+}
+
+function renderTasks() {
+  var container = document.getElementById('taskList');
+  var list = allTasks;
+  if (currentFilter === 'today') {
+    var today = new Date().toISOString().slice(0,10);
+    list = allTasks.filter(function(t){ return t.deadline.startsWith(today) && t.status === 'PENDING'; });
+  } else if (currentFilter === 'overdue') {
+    var now = new Date().toISOString().slice(0,16).replace('T',' ');
+    list = allTasks.filter(function(t){ return t.deadline < now && t.status === 'PENDING'; });
+  } else if (currentFilter === 'done') {
+    list = allTasks.filter(function(t){ return t.status === 'COMPLETED'; });
+  } else if (currentFilter === 'pending') {
+    list = allTasks.filter(function(t){ return t.status === 'PENDING'; });
+  }
+  if (list.length === 0) {
+    container.innerHTML = '<div class="empty"><div class="icon">&#127881;</div><p>暂无任务</p></div>';
+    return;
+  }
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    var pc = 'priority-'+t.priority;
+    var dc = t.status === 'COMPLETED' ? ' completed' : '';
+    var priBadge = t.priority==='HIGH' ? '<span class="badge badge-high">高</span>' :
+                   t.priority==='LOW'  ? '<span class="badge badge-low">低</span>' :
+                                         '<span class="badge badge-mid">中</span>';
+    var recurBadge = t.recurring!=='NONE'
+      ? '<span class="badge badge-recur">'+({DAILY:'每日',WEEKLY:'每周',MONTHLY:'每月'})[t.recurring]+'</span>' : '';
+    var overdue = t.status==='PENDING' && t.deadline < new Date().toISOString().slice(0,16).replace('T',' ')
+      ? '<span class="badge badge-overdue">逾期</span>' : '';
+    var actions = t.status==='PENDING'
+      ? '<button class="btn btn-done" onclick="event.stopPropagation();completeTask('+t.id+')">完成</button>'+
+        '<button class="btn btn-edit" onclick="event.stopPropagation();openEditModal('+t.id+')">编辑</button>'+
+        '<button class="btn btn-del" onclick="event.stopPropagation();deleteTask('+t.id+')">删除</button>'
+      : '<button class="btn btn-del" onclick="event.stopPropagation();deleteTask('+t.id+')">删除</button>';
+    html += '<div class="task-card '+pc+dc+'" onclick="cardClick(event)" data-id="'+t.id+'">'+
+      '<div class="task-inner">'+
+        '<div class="task-info">'+
+          '<div class="task-title">'+(t.status==='COMPLETED'?'&#9989; ':'')+esc(t.title)+'</div>'+
+          (t.description ? '<div class="task-desc">'+esc(t.description)+'</div>' : '')+
+          '<div class="task-meta">'+
+            '<span>&#128197; '+t.deadline+'</span> '+priBadge+' '+recurBadge+' '+overdue+
+            '<span>&#128193; '+esc(t.category)+'</span>'+
+          '</div>'+
+          '<div class="sub-toggle" onclick="event.stopPropagation();toggleSubTasks(this,'+t.id+')">'+
+            '<span class="arrow">&#9654;</span> 详细分支 <span class="sub-count" id="subcnt-'+t.id+'"></span>'+
+          '</div>'+
+          '<div class="sub-list" id="sublist-'+t.id+'"></div>'+
+        '</div>'+
+        '</div>'+
+        '<div class="task-actions">'+actions+'</div>'+
+      '</div>'+
+    '</div>';
+  }
+  container.innerHTML = html;
+  // 把按钮移到卡片层
+  var cards = container.querySelectorAll('.task-card');
+  for (var i = 0; i < cards.length; i++) {
+    var actions = cards[i].querySelector('.task-actions');
+    if (actions) cards[i].appendChild(actions);
+  }
+  loadSubCounts(list);
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// --- 子任务 ---
+var subCache = {};
+
+function applySubColor(taskId, listEl) {
+  var card = document.querySelector('.task-card[data-id="'+taskId+'"]');
+  if (!card) return;
+  var color = getComputedStyle(card).borderLeftColor || getComputedStyle(card).borderColor;
+  listEl.style.backgroundColor = color.replace('rgb','rgba').replace(')',',0.12)');
+  listEl.style.borderColor = color;
+  listEl.style.boxShadow = '5px 5px 0 '+color.replace('rgb','rgba').replace(')',',0.4)');
+  // 悬停时加深阴影
+  listEl.addEventListener('mouseenter', function(){
+    listEl.style.boxShadow = '10px 10px 0 '+color.replace('rgb','rgba').replace(')',',0.55)');
+  });
+  listEl.addEventListener('mouseleave', function(){
+    listEl.style.boxShadow = '5px 5px 0 '+color.replace('rgb','rgba').replace(')',',0.4)');
+  });
+}
+
+async function loadSubCounts(list) {
+  for (var i = 0; i < list.length; i++) {
+    var tid = list[i].id;
+    fetchJSON(API+'/subtasks?taskId='+tid).then(function(sts){
+      subCache[tid] = sts;
+      var cntEl = document.getElementById('subcnt-'+tid);
+      var listEl = document.getElementById('sublist-'+tid);
+      if (cntEl && sts.length > 0) {
+        cntEl.textContent = '('+sts.length+')';
+        listEl.innerHTML = renderSubList(sts, tid, false);
+  applySubColor(tid, listEl);
+        listEl.classList.add('show');
+      }
+    });
+  }
+}
+
+async function toggleSubTasks(el, taskId) {
+  var listEl = document.getElementById('sublist-'+taskId);
+  var subs = subCache[taskId];
+  if (!subs) {
+    subs = await fetchJSON(API+'/subtasks?taskId='+taskId);
+    subCache[taskId] = subs;
+  }
+  var expanded = el.classList.contains('open');
+  if (expanded) {
+    el.classList.remove('open');
+    listEl.innerHTML = renderSubList(subs, taskId, false);
+  applySubColor(taskId, listEl);
+  } else {
+    el.classList.add('open');
+    listEl.innerHTML = renderSubList(subs, taskId, true);
+  applySubColor(taskId, listEl);
+  }
+  listEl.classList.add('show');
+}
+
+async function addSub(taskId) {
+  var inp = document.getElementById('subinp-'+taskId);
+  var title = inp.value.trim();
+  if (!title) return;
+  await fetchJSON(API+'/subtasks', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({taskId:taskId,title:title}) });
+  var subs = await fetchJSON(API+'/subtasks?taskId='+taskId);
+  subCache[taskId] = subs;
+  inp.value = '';
+  inp.focus();
+  var listEl = document.getElementById('sublist-'+taskId);
+  listEl.innerHTML = renderSubList(subs, taskId, true);
+  applySubColor(taskId, listEl);
+  var cntEl = document.getElementById('subcnt-'+taskId);
+  if (cntEl) cntEl.textContent = '('+subs.length+')';
+}
+
+function renderSubList(subs, taskId, showInput) {
+  var h = '';
+  for (var i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    var checked = s.status==='COMPLETED'?' checked':'';
+    var doneClass = s.status==='COMPLETED'?' done':'';
+    var delBtn = showInput ? '<button class="sub-del" onclick="deleteSub('+s.id+','+taskId+')">x</button>' : '';
+    h += '<div class="sub-item'+doneClass+'"><input type="checkbox"'+checked+' onmousedown="event.stopPropagation()" onclick="toggleSub('+s.id+','+taskId+',this);return false;"><span class="sub-title">'+esc(s.title)+'</span>'+delBtn+'</div>';
+  }
+  if (showInput) {
+    h += '<div class="sub-input-row"><input id="subinp-'+taskId+'" placeholder="添加分支(回车继续)..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();addSub('+taskId+');}"><button onclick="addSub('+taskId+')">+</button></div>';
+  }
+  return h;
+}
+
+function toggleSub(subId, taskId, cb) {
+  var row = cb.parentElement;
+  var checked = cb.checked;
+  row.classList.toggle('done', checked);
+  var span = row.querySelector('.sub-title');
+  if (span) span.style.textDecoration = checked ? 'line-through' : '';
+  fetch(API+'/subtasks/toggle?id='+subId, { method:'PUT' }).then(function(res){
+    if (!res.ok) {
+      cb.checked = !checked;
+      row.classList.toggle('done', !checked);
+      if (span) span.style.textDecoration = '';
+    } else {
+      delete subCache[taskId];
+    }
+  }).catch(function(){
+    cb.checked = !checked;
+    row.classList.toggle('done', !checked);
+    if (span) span.style.textDecoration = '';
+  });
+}
+
+async function deleteSub(subId, taskId) {
+  await fetchJSON(API+'/subtasks?id='+subId, { method:'DELETE' });
+  var subs = await fetchJSON(API+'/subtasks?taskId='+taskId);
+  subCache[taskId] = subs;
+  var listEl = document.getElementById('sublist-'+taskId);
+  var expanded = document.querySelector('.sub-toggle[onclick*="toggleSubTasks(this,'+taskId+')]');
+  var showInput = expanded && expanded.classList.contains('open');
+  listEl.innerHTML = renderSubList(subs, taskId, showInput);
+  applySubColor(taskId, listEl);
+  var cntEl = document.getElementById('subcnt-'+taskId);
+  if (cntEl) cntEl.textContent = subs.length > 0 ? '('+subs.length+')' : '';
+}
+
+function cardClick(e, el) {
+  if (!el) el = e.currentTarget;
+  var rect = el.getBoundingClientRect();
+  var ripple = document.createElement('span');
+  ripple.className = 'ripple';
+  ripple.style.left = (e.clientX - rect.left - 10) + 'px';
+  ripple.style.top = (e.clientY - rect.top - 10) + 'px';
+  ripple.style.width = ripple.style.height = '20px';
+  el.appendChild(ripple);
+  setTimeout(function(){ ripple.remove(); }, 600);
+}
+
+function switchTab(tab) {
+  setFilter(tab);
+}
+
+function setFilter(filter) {
+  currentFilter = filter;
+  var tabs = document.querySelectorAll('.tab');
+  tabs[0].classList.toggle('active', filter==='all');
+  tabs[1].classList.toggle('active', filter==='today');
+  tabs[2].classList.toggle('active', filter==='overdue');
+  renderTasks();
+  loadStats();
+}
+
+async function loadStats() {
+  var s = await fetchJSON(API+'/stats');
+  renderStats(s);
+}
+
+function switchTab(tab) {
+  setFilter(tab);
+}
+
+var cardColors = [
+  ['#ff4088','#801040','#ff80b0'],  // 0: hot pink
+  ['#ff6e40','#802010','#ff9060'],  // 1: coral
+  ['#ffab00','#805000','#ffc040'],  // 2: amber
+  ['#a0e030','#406010','#c0f050'],  // 3: lime
+  ['#00c8a0','#005040','#40e0c0'],  // 4: teal
+  ['#40a0ff','#103060','#80c0ff'],  // 5: blue
+  ['#b060ff','#401860','#d090ff'],  // 6: violet
+  ['#ff50c0','#801050','#ff80d0']   // 7: magenta
+];
+
+function applyModalColor(idx) {
+  var c = cardColors[idx % 8];
+  var mc = document.getElementById('taskModal').querySelector('.modal-content');
+  mc.style.setProperty('--accent', c[0]);
+  mc.style.setProperty('--shadow', c[1]);
+  mc.style.setProperty('--glow', c[2]);
+}
+
+function openAddModal() {
+  var idx = Math.floor(Math.random() * 8);
+  applyModalColor(idx);
+  document.getElementById('modalTitle').textContent = '添加任务';
+  document.getElementById('fId').value = '';
+  document.getElementById('fTitle').value = '';
+  document.getElementById('fDesc').value = '';
+  document.getElementById('fDeadline').value = new Date().toISOString().slice(0,16);
+  document.getElementById('fPriority').value = 'MEDIUM';
+  document.getElementById('fRecurring').value = 'NONE';
+  document.getElementById('fCategory').value = '';
+  document.getElementById('taskModal').classList.add('show');
+  document.getElementById('subRows').innerHTML = '';
+}
+
+function openEditModal(id) {
+  var t = allTasks.find(function(x){ return x.id === id; });
+  if (!t) return;
+  var idx = allTasks.indexOf(t);
+  applyModalColor(idx);
+  document.getElementById('modalTitle').textContent = '编辑任务';
+  document.getElementById('fId').value = t.id;
+  document.getElementById('fTitle').value = t.title;
+  document.getElementById('fDesc').value = t.description || '';
+  document.getElementById('fDeadline').value = t.deadline.replace(' ','T');
+  document.getElementById('fPriority').value = t.priority;
+  document.getElementById('fRecurring').value = t.recurring;
+  document.getElementById('fCategory').value = t.category;
+  document.getElementById('taskModal').classList.add('show');
+  loadEditSubs(t.id);
+}
+
+function closeModal() {
+  document.getElementById('taskModal').classList.remove('show');
+}
+
+async function saveTask() {
+  var id = document.getElementById('fId').value;
+  var body = JSON.stringify({
+    title: document.getElementById('fTitle').value.trim(),
+    description: document.getElementById('fDesc').value.trim(),
+    deadline: document.getElementById('fDeadline').value.replace('T',' '),
+    priority: document.getElementById('fPriority').value,
+    category: document.getElementById('fCategory').value.trim() || '默认',
+    recurring: document.getElementById('fRecurring').value
+  });
+  if (!body.includes('"title":"') || body.includes('"title":""')) { alert('标题不能为空'); return; }
+  var res;
+  if (id) {
+    res = await fetch(API+'/tasks?id='+id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: body });
+  } else {
+    res = await fetch(API+'/tasks', { method:'POST', headers:{'Content-Type':'application/json'}, body: body });
+  }
+  if (res.ok) {
+    var taskId = id || (await res.json()).id;
+    await saveSubTasks(taskId);
+    closeModal();
+    loadData();
+  } else {
+    var err = await res.json();
+    alert('保存失败: ' + (err.error || res.statusText));
+  }
+}
+
+function addSubRow(title) {
+  var div = document.createElement('div');
+  div.className = 'sub-input-row';
+  div.innerHTML = '<input value="'+(title||'')+'" placeholder="分支标题" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addSubRow();}"><button onclick="this.parentElement.remove()">x</button>';
+  document.getElementById('subRows').appendChild(div);
+  var inp = div.querySelector('input');
+  inp.focus();
+}
+
+async function loadEditSubs(taskId) {
+  document.getElementById('subRows').innerHTML = '';
+  var subs = await fetchJSON(API+'/subtasks?taskId='+taskId);
+  for (var i = 0; i < subs.length; i++) {
+    addSubRow(subs[i].title);
+  }
+}
+
+async function saveSubTasks(taskId) {
+  var rows = document.querySelectorAll('#subRows .sub-input-row input');
+  for (var i = 0; i < rows.length; i++) {
+    var title = rows[i].value.trim();
+    if (title) {
+      await fetchJSON(API+'/subtasks', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({taskId:taskId,title:title}) });
+    }
+  }
+}
+
+async function completeTask(id) {
+  await fetchJSON(API+'/tasks/complete?id='+id, { method:'PUT' });
+  loadData();
+}
+
+var deleteTaskId = null;
+
+function deleteTask(id) {
+  deleteTaskId = id;
+  var t = allTasks.find(function(x){ return x.id === id; });
+  document.getElementById('deleteTitle').textContent = '删除: '+(t?esc(t.title):'任务');
+  document.getElementById('deleteMsg').textContent = '确定要删除此任务吗？所有子任务也将一并删除。';
+  var mc = document.getElementById('deleteModal').querySelector('.modal-content');
+  var idx = allTasks.indexOf(t);
+  var c = cardColors[idx % 8];
+  mc.style.setProperty('--accent', c[0]);
+  mc.style.setProperty('--shadow', c[1]);
+  mc.style.setProperty('--glow', c[2]);
+  mc.style.borderColor = c[0];
+  document.getElementById('deleteModal').classList.add('show');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('show');
+  deleteTaskId = null;
+}
+
+async function confirmDelete() {
+  if (deleteTaskId !== null) {
+    await fetchJSON(API+'/tasks?id='+deleteTaskId, { method:'DELETE' });
+  }
+  closeDeleteModal();
+  loadData();
+}
+
+document.getElementById('taskModal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+document.getElementById('deleteModal').addEventListener('click', function(e) {
+  if (e.target === this) closeDeleteModal();
+});
+
+document.addEventListener('click', function(e) {
+  var toggles = document.querySelectorAll('.sub-toggle.open');
+  for (var i = 0; i < toggles.length; i++) {
+    var toggle = toggles[i];
+    var listEl = toggle.parentElement.querySelector('.sub-list');
+    if (listEl && !listEl.contains(e.target) && e.target !== toggle && !toggle.contains(e.target)) {
+      var taskId = toggle.getAttribute('onclick').match(/toggleSubTasks\(this,(\d+)\)/);
+      if (taskId) {
+        var tid = parseInt(taskId[1]);
+        toggle.classList.remove('open');
+        var subs = subCache[tid] || [];
+        listEl.innerHTML = renderSubList(subs, tid, false);
+  applySubColor(tid, listEl);
+      }
+    }
+  }
+});
+
+loadData();
+
+window.addEventListener('beforeunload', function() {
+  navigator.sendBeacon(API+'/shutdown');
+});
+</script>
+</body>
+</html>

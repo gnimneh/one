@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
+    <data-source source="LOCAL" name="root@localhost" uuid="05cda57c-37ad-4906-88d8-7e90b7af8b94">
+      <user-name>root</user-name>
+      <password>eDWh</password>
+    </data-source>
+  </component>
+  <component name="dataSourceStorageLocal" created-in="IU-252.25557.131">
+    <data-source name="root@localhost" uuid="05cda57c-37ad-4906-88d8-7e90b7af8b94">
+      <database-info product="" version="" jdbc-version="" driver-name="" driver-version="" dbms="MYSQL" />
+      <schema-mapping />
+    </data-source>
+  </component>
+</project>
